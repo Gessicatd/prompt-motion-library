@@ -7,7 +7,7 @@
 | Pasta | Conteúdo |
 |---|---|
 | `data/` | Tabela completa em `.xlsx` e `.csv` (título, prompt, tradução, vídeo, post, autor, tags, data, modelo, esforço, stack, iterações). |
-| `site/` | Galeria estática com busca, filtros e botão de copiar. Abra `site/index.html` por um servidor local, por exemplo `python3 -m http.server -d site`. |
+| `site/` | Galeria com busca, filtros, botão de copiar e painel Personalizar. Dê dois cliques em `site/galeria.html`: ela funciona sem servidor e sem internet. `site/index.html` é a versão que carrega `prompts.json` e precisa de um servidor local (`python3 -m http.server -d site`). |
 | `skills/prompt-motion/` | Skill do Claude Code que busca os prompts mais parecidos com o seu pedido e os adapta. |
 
 ## Instalar a skill

@@ -34,6 +34,21 @@ button.copy.done{background:var(--ok);border-color:var(--ok)}
 .author{font-size:12px;color:var(--muted);margin-left:auto}
 .more{display:block;margin:22px auto 0}
 .empty{color:var(--muted);padding:40px 0;text-align:center}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) 12px 24px}
+.ov[hidden]{display:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:min(1080px,100%);padding:18px;display:grid;gap:14px}
+.panel h3{font:700 1.15rem/1.2 var(--display);margin:0}
+.panel .hint{color:var(--muted);font-size:13px;margin:0}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px}
+@media (max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+.fields{display:grid;gap:10px;align-content:start}
+.f{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+.f input,.f select,.f textarea,.out{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
+.f textarea{min-height:64px;resize:vertical}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.out{min-height:340px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;height:100%}
+.pre{display:grid;gap:8px;align-content:start}
+.note{font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--accent)}}
 </style>
 <div class="wrap">
@@ -46,6 +61,13 @@ button.copy.done{background:var(--ok);border-color:var(--ok)}
 <div class="grid" id="grid"></div>
 <button class="act more" id="more" hidden>Carregar mais</button>
 </div>
+<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovt"><div class="panel">
+<div class="row"><h3 id="ovt">Personalizar prompt</h3><span class="count"><button class="act" id="ovx">Fechar</button></span></div>
+<p class="hint">Preencha o que quiser mudar. O prompt ao lado é montado na hora e você pode editá-lo à mão. Base: versão em inglês. Seus dados ficam só neste navegador e valem para todos os prompts.</p>
+<div class="cols"><div class="fields" id="flds"></div>
+<div class="pre"><textarea class="out" id="out" aria-label="Prompt personalizado"></textarea>
+<div class="row"><button class="act copy" id="ovc">Copiar prompt personalizado</button><button class="act" id="ovr">Limpar campos</button><span class="note" id="ovn"></span></div></div></div>
+</div></div>
 <script>
 const $=id=>document.getElementById(id);
 let all=[],view=[],shown=0,tagSel=new Set();const STEP=48;
@@ -90,15 +112,44 @@ function card(r){
  return `<article class="card" data-k="${esc(r.page)}"><h2>${esc(r.title)}</h2>
  <div class="meta">${tags}${r.effort?`<span class="tag">esforço ${esc(r.effort)}</span>`:''}${r.date?`<span>${esc(r.date)}</span>`:''}</div>
  <pre class="prompt" data-v="o">${esc(r.prompt)}</pre>
- <div class="actions">${shared?'':'<button class="act copy" data-a="copy">Copiar prompt</button><button class="act" data-a="exp">Expandir</button>'}${r.translation?'<button class="act" data-a="tr">Ver tradução</button>':''}${r.video?`<a class="act" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Vídeo</a>`:''}${r.source?`<a class="act" href="${esc(r.source)}" target="_blank" rel="noopener">Post</a>`:''}<span class="author">${esc(r.author)}</span></div></article>`;
+ <div class="actions">${shared?'':'<button class="act copy" data-a="copy">Copiar prompt</button><button class="act" data-a="cus">Personalizar</button><button class="act" data-a="exp">Expandir</button>'}${r.translation?'<button class="act" data-a="tr">Ver tradução</button>':''}${r.video?`<a class="act" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Vídeo</a>`:''}${r.source?`<a class="act" href="${esc(r.source)}" target="_blank" rel="noopener">Post</a>`:''}<span class="author">${esc(r.author)}</span></div></article>`;
 }
 $('grid').addEventListener('click',e=>{
  const b=e.target.closest('button[data-a]');if(!b)return;
  const c=b.closest('.card'),r=idx.get(c.dataset.k),p=c.querySelector('.prompt'),a=b.dataset.a;
+ if(a==='cus'){openCus(r);return}
  if(a==='exp'){p.classList.toggle('open');b.textContent=p.classList.contains('open')?'Recolher':'Expandir'}
  if(a==='tr'){const o=p.dataset.v==='o';p.dataset.v=o?'t':'o';p.textContent=o?r.translation:r.prompt;b.textContent=o?'Ver original':'Ver tradução'}
  if(a==='copy'){const txt=p.textContent;const ok=()=>{b.textContent='Copiado';b.classList.add('done');setTimeout(()=>{b.textContent='Copiar prompt';b.classList.remove('done')},1500)};
   const fb=()=>{const s=getSelection(),g=document.createRange();g.selectNodeContents(p);s.removeAllRanges();s.addRange(g);b.textContent='Selecionado: Ctrl+C'};
   (navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,fb):Promise.reject()).catch(fb)}
 });
+const SIZES=[['','Manter o do prompt'],['1920x1080','Horizontal 16:9 (1920x1080)'],['1080x1920','Vertical 9:16 (1080x1920)'],['1080x1080','Quadrado 1:1 (1080x1080)'],['3840x2160','4K (3840x2160)']];
+const FD=[['subject','Assunto: o que o vídeo mostra ou divulga','textarea','Ex.: app de receitas para quem cozinha pouco'],['message','Mensagem ou texto principal','textarea','Ex.: Jantar pronto em 15 minutos'],['palette','Paleta de cores','text','Ex.: #FF4F1F, azul cobalto, creme'],['font','Tipografia','text','Ex.: Inter ou uma fonte display do Google Fonts'],['seconds','Duração (s)','number','15'],['bpm','Andamento (BPM)','number','120'],['size','Formato','select',''],['lang','Idioma dos textos no vídeo','text','Ex.: português do Brasil'],['extra','Outras instruções','textarea','Ex.: sem música, logo no final']];
+let cur=null,vals={};
+try{vals=JSON.parse(localStorage.getItem('pml-fields')||'{}')||{}}catch(e){vals={}}
+function buildFields(){
+ $('flds').innerHTML=FD.map(([k,l,t,p])=>{
+  let c=t==='textarea'?`<textarea id="cf-${k}" placeholder="${esc(p)}"></textarea>`:t==='select'?`<select id="cf-${k}">${SIZES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select>`:`<input id="cf-${k}" type="${t}" placeholder="${esc(p)}">`;
+  return `<label class="f">${l}${c}</label>`}).join('');
+ FD.forEach(([k])=>{const el=$('cf-'+k);el.value=vals[k]||'';el.addEventListener('input',()=>{vals[k]=el.value;try{localStorage.setItem('pml-fields',JSON.stringify(vals))}catch(e){}compose()})});
+}
+function compose(){
+ if(!cur)return;let t=cur.translation||cur.prompt;const v=vals,used=[];
+ if(v.seconds){const n=t.replace(/\b\d{1,3}([ -]?)(seconds?|secs?)\b/i,(m,sp,u)=>v.seconds+sp+u);if(n!==t){t=n;used.push('duração')}}
+ if(v.bpm){const n=t.replace(/\b\d{2,3}(\s*)BPM\b/gi,v.bpm+'$1BPM');if(n!==t){t=n;used.push('BPM')}}
+ if(v.size){const n=t.replace(/\b(1920|1080|3840)\s*[x×]\s*(1080|1920|2160)\b/g,v.size);if(n!==t){t=n;used.push('formato')}}
+ const L=[['subject','Subject'],['message','Main message or on-screen copy'],['palette','Color palette'],['font','Typography'],['lang','Language of all on-screen text'],['extra','Extra instructions']].filter(([k])=>(vals[k]||'').trim()).map(([k,n])=>`- ${n}: ${vals[k].trim()}`);
+ if(v.seconds)L.push(`- Length: ${v.seconds} seconds`);if(v.bpm)L.push(`- Tempo: ${v.bpm} BPM`);if(v.size)L.push(`- Format: ${v.size.replace('x',' x ')}`);
+ if(L.length)t+='\n\n<customization>\nThese details override anything above that conflicts with them, including the topic, copy, colors, fonts, length and format of the original example.\n'+L.join('\n')+'\n</customization>';
+ $('out').value=t;$('ovn').textContent=used.length?'Ajustado no texto: '+used.join(', '):'';
+}
+function openCus(r){cur=r;$('ovt').textContent='Personalizar: '+r.title;if(!$('cf-subject'))buildFields();FD.forEach(([k])=>{$('cf-'+k).value=vals[k]||''});compose();$('ov').hidden=false;document.body.style.overflow='hidden';$('cf-subject').focus()}
+function closeCus(){$('ov').hidden=true;document.body.style.overflow='';cur=null}
+$('ovx').onclick=closeCus;$('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeCus()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeCus()});
+$('ovr').onclick=()=>{vals={};try{localStorage.removeItem('pml-fields')}catch(e){}FD.forEach(([k])=>{$('cf-'+k).value=''});compose()};
+$('ovc').onclick=()=>{const b=$('ovc'),txt=$('out').value;const ok=()=>{b.textContent='Copiado';setTimeout(()=>b.textContent='Copiar prompt personalizado',1500)};
+ const fb=()=>{$('out').select();b.textContent='Selecionado: Ctrl+C'};
+ (navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,fb):Promise.reject()).catch(fb)};
 </script>
